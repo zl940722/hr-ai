@@ -7,6 +7,13 @@ interface Props {
   keywords: string[];  // e.g. ['店长', '餐饮', '香港']
   location: string;
   userBudget: string;
+  onDataLoaded?: (data: {
+    totalJobs: number;
+    salaryMedian: number;
+    salaryMin: number;
+    salaryMax: number;
+    competitors: { company: string; count: number }[];
+  }) => void;
 }
 
 interface ScanMeta {
@@ -14,7 +21,7 @@ interface ScanMeta {
   elapsed: number;
 }
 
-export default function MarketValidation({ keywords, location, userBudget }: Props) {
+export default function MarketValidation({ keywords, location, userBudget, onDataLoaded }: Props) {
   const [analysis, setAnalysis] = useState<MarketAnalysis | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +49,15 @@ export default function MarketValidation({ keywords, location, userBudget }: Pro
       const result = analyzeMarket(jobs, userBudget);
       result.isMock = json.mock || false;
       setAnalysis(result);
+      if (onDataLoaded) {
+        onDataLoaded({
+          totalJobs: result.totalJobs,
+          salaryMedian: result.salaryStats.median,
+          salaryMin: result.salaryStats.min,
+          salaryMax: result.salaryStats.max,
+          competitors: result.competitors,
+        });
+      }
       if (json.sources || json.elapsed) {
         setScanMeta({ sources: json.sources || [], elapsed: json.elapsed || 0 });
       }
@@ -52,6 +68,15 @@ export default function MarketValidation({ keywords, location, userBudget }: Pro
       const result = analyzeMarket(mockJobs, userBudget);
       result.isMock = true;
       setAnalysis(result);
+      if (onDataLoaded) {
+        onDataLoaded({
+          totalJobs: result.totalJobs,
+          salaryMedian: result.salaryStats.median,
+          salaryMin: result.salaryStats.min,
+          salaryMax: result.salaryStats.max,
+          competitors: result.competitors,
+        });
+      }
     } finally {
       setLoading(false);
     }

@@ -3,6 +3,15 @@ import { motion } from 'framer-motion';
 import { QuizResult } from '../types';
 import { Copy, Check, Download, RotateCcw } from 'lucide-react';
 import MarketValidation from './MarketValidation';
+import AIReportCard from './AIReportCard';
+
+interface MarketData {
+  totalJobs: number;
+  salaryMedian: number;
+  salaryMin: number;
+  salaryMax: number;
+  competitors: { company: string; count: number }[];
+}
 
 interface Props {
   result: QuizResult;
@@ -12,7 +21,8 @@ interface Props {
 
 export default function ResultPage({ result, basicInfo, onRestart }: Props) {
   const [copied, setCopied] = useState(false);
-  const [activeTab, setActiveTab] = useState<'persona' | 'jd' | 'market'>('persona');
+  const [activeTab, setActiveTab] = useState<'persona' | 'jd' | 'market' | 'ai'>('persona');
+  const [marketData, setMarketData] = useState<MarketData | null>(null);
 
   const jdText = formatJD(result, basicInfo);
 
@@ -30,6 +40,15 @@ export default function ResultPage({ result, basicInfo, onRestart }: Props) {
     a.download = `JD_${basicInfo.jobTitle || '岗位画像'}.md`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  // Default market data for AI report (used before market scan completes)
+  const effectiveMarketData: MarketData = marketData || {
+    totalJobs: 20,
+    salaryMedian: 35,
+    salaryMin: 20,
+    salaryMax: 70,
+    competitors: [],
   };
 
   return (
@@ -83,36 +102,24 @@ export default function ResultPage({ result, basicInfo, onRestart }: Props) {
 
         {/* Tabs */}
         <div className="flex gap-1 bg-slate-100 rounded-xl p-1 mb-6">
-          <button
-            onClick={() => setActiveTab('persona')}
-            className={`flex-1 py-2.5 rounded-lg text-sm font-medium transition-all ${
-              activeTab === 'persona'
-                ? 'bg-white text-primary-700 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            岗位画像
-          </button>
-          <button
-            onClick={() => setActiveTab('jd')}
-            className={`flex-1 py-2.5 rounded-lg text-sm font-medium transition-all ${
-              activeTab === 'jd'
-                ? 'bg-white text-primary-700 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            生成JD
-          </button>
-          <button
-            onClick={() => setActiveTab('market')}
-            className={`flex-1 py-2.5 rounded-lg text-sm font-medium transition-all ${
-              activeTab === 'market'
-                ? 'bg-white text-primary-700 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            🔍 市场验证
-          </button>
+          {[
+            { key: 'persona', label: '岗位画像' },
+            { key: 'jd', label: '生成JD' },
+            { key: 'market', label: '🔍 市场验证' },
+            { key: 'ai', label: '✨ AI诊断' },
+          ].map(tab => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key as any)}
+              className={`flex-1 py-2.5 rounded-lg text-sm font-medium transition-all ${
+                activeTab === tab.key
+                  ? 'bg-white text-primary-700 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
         {/* Content */}
@@ -122,7 +129,7 @@ export default function ResultPage({ result, basicInfo, onRestart }: Props) {
           animate={{ opacity: 1 }}
           transition={{ duration: 0.2 }}
         >
-          {activeTab === 'persona' ? (
+          {activeTab === 'persona' && (
             <div className="space-y-4">
               <Section title="🎯 岗位使命" content={result.jd.mission} />
               <Section title="📋 核心职责" items={result.jd.responsibilities} />
@@ -131,9 +138,10 @@ export default function ResultPage({ result, basicInfo, onRestart }: Props) {
               <Section title="🌱 成长路径" content={result.jd.growthPath} />
               <Section title="🤝 文化匹配" content={result.jd.cultureFit} />
             </div>
-          ) : activeTab === 'jd' ? (
+          )}
+
+          {activeTab === 'jd' && (
             <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-              {/* Toolbar */}
               <div className="flex items-center justify-end gap-1 px-4 py-2 border-b border-slate-100">
                 <button
                   onClick={handleCopy}
@@ -150,16 +158,26 @@ export default function ResultPage({ result, basicInfo, onRestart }: Props) {
                   下载MD
                 </button>
               </div>
-              {/* JD Content */}
               <div className="p-6 text-sm text-slate-700 whitespace-pre-wrap leading-relaxed font-mono">
                 {jdText}
               </div>
             </div>
-          ) : (
+          )}
+
+          {activeTab === 'market' && (
             <MarketValidation
               keywords={[basicInfo.jobTitle, basicInfo.location]}
               location={basicInfo.location}
               userBudget={basicInfo.salary}
+              onDataLoaded={setMarketData}
+            />
+          )}
+
+          {activeTab === 'ai' && (
+            <AIReportCard
+              result={result}
+              basicInfo={basicInfo}
+              marketData={effectiveMarketData}
             />
           )}
         </motion.div>
