@@ -9,10 +9,16 @@ interface Props {
   userBudget: string;
 }
 
+interface ScanMeta {
+  sources: { source: string; count: number; success: boolean; error?: string }[];
+  elapsed: number;
+}
+
 export default function MarketValidation({ keywords, location, userBudget }: Props) {
   const [analysis, setAnalysis] = useState<MarketAnalysis | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [scanMeta, setScanMeta] = useState<ScanMeta | null>(null);
 
   useEffect(() => {
     fetchMarketData();
@@ -36,6 +42,9 @@ export default function MarketValidation({ keywords, location, userBudget }: Pro
       const result = analyzeMarket(jobs, userBudget);
       result.isMock = json.mock || false;
       setAnalysis(result);
+      if (json.sources || json.elapsed) {
+        setScanMeta({ sources: json.sources || [], elapsed: json.elapsed || 0 });
+      }
     } catch (err: any) {
       // 后端未启动时使用纯前端模拟
       console.warn('Backend unavailable, using local mock:', err.message);
@@ -68,7 +77,22 @@ export default function MarketValidation({ keywords, location, userBudget }: Pro
       {analysis.isMock && (
         <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-700">
           <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-          <span>当前使用模拟数据演示。配置 SERPAPI_KEY 后可接入真实招聘市场数据。</span>
+          <span>当前使用模拟数据演示。配置 SERPAPI_KEY 或启动爬虫后端后可接入真实招聘市场数据。</span>
+        </div>
+      )}
+
+      {/* Scan status */}
+      {scanMeta && !analysis.isMock && (
+        <div className="flex items-center gap-3 p-3 bg-green-50 border border-green-200 rounded-xl text-xs text-green-700">
+          <span>✅ 扫描完成 · {(scanMeta.elapsed / 1000).toFixed(1)}s</span>
+          <span className="text-green-400">|</span>
+          <div className="flex gap-2">
+            {scanMeta.sources.map(s => (
+              <span key={s.source} className={s.success ? '' : 'line-through opacity-50'}>
+                {s.source}: {s.success ? `${s.count}个` : '失败'}
+              </span>
+            ))}
+          </div>
         </div>
       )}
 
