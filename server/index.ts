@@ -22,14 +22,22 @@ app.post('/api/market-search', async (req, res) => {
   }
 
   isScraping = true;
+  const keyword = keywords.join(' ');
 
-  try {
-    const keyword = keywords.join(' ');
-    const result = await aggregateScrape(keyword, location, {
+  // Timeout wrapper - 30s max
+  const scrapeWithTimeout = Promise.race([
+    aggregateScrape(keyword, location, {
       headless: true,
       maxPages: 2,
       delay: [2000, 4000],
-    });
+    }),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('扫描超时(30s)')), 30000)
+    ),
+  ]);
+
+  try {
+    const result = await scrapeWithTimeout as Awaited<ReturnType<typeof aggregateScrape>>;
 
     // If all scrapers failed, fall back to mock
     const totalJobs = result.jobs.length;

@@ -38,13 +38,28 @@ export async function getBrowser(config: Partial<ScraperConfig> = {}): Promise<B
   if (browserInstance && browserInstance.isConnected()) return browserInstance;
 
   const cfg = { ...DEFAULT_CONFIG, ...config };
-  browserInstance = await chromium.launch({
-    headless: cfg.headless,
-    args: [
-      '--disable-blink-features=AutomationControlled',
-      '--no-sandbox',
-    ],
-  });
+
+  // Try Playwright's bundled Chromium first, fall back to system Chrome
+  try {
+    browserInstance = await chromium.launch({
+      headless: cfg.headless,
+      args: [
+        '--disable-blink-features=AutomationControlled',
+        '--no-sandbox',
+      ],
+    });
+  } catch {
+    // Fall back to system Chrome
+    console.log('[Browser] Bundled Chromium not found, using system Chrome');
+    browserInstance = await chromium.launch({
+      headless: cfg.headless,
+      executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      args: [
+        '--disable-blink-features=AutomationControlled',
+        '--no-sandbox',
+      ],
+    });
+  }
   return browserInstance;
 }
 
