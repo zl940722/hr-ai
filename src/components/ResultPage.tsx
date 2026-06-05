@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { QuizResult } from '../types';
 import { Copy, Check, Download, RotateCcw } from 'lucide-react';
+import MarketValidation from './MarketValidation';
 
 interface Props {
   result: QuizResult;
@@ -11,7 +12,7 @@ interface Props {
 
 export default function ResultPage({ result, basicInfo, onRestart }: Props) {
   const [copied, setCopied] = useState(false);
-  const [activeTab, setActiveTab] = useState<'persona' | 'jd'>('persona');
+  const [activeTab, setActiveTab] = useState<'persona' | 'jd' | 'market'>('persona');
 
   const jdText = formatJD(result, basicInfo);
 
@@ -102,6 +103,16 @@ export default function ResultPage({ result, basicInfo, onRestart }: Props) {
           >
             生成JD
           </button>
+          <button
+            onClick={() => setActiveTab('market')}
+            className={`flex-1 py-2.5 rounded-lg text-sm font-medium transition-all ${
+              activeTab === 'market'
+                ? 'bg-white text-primary-700 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            🔍 市场验证
+          </button>
         </div>
 
         {/* Content */}
@@ -120,7 +131,7 @@ export default function ResultPage({ result, basicInfo, onRestart }: Props) {
               <Section title="🌱 成长路径" content={result.jd.growthPath} />
               <Section title="🤝 文化匹配" content={result.jd.cultureFit} />
             </div>
-          ) : (
+          ) : activeTab === 'jd' ? (
             <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
               {/* Toolbar */}
               <div className="flex items-center justify-end gap-1 px-4 py-2 border-b border-slate-100">
@@ -144,6 +155,12 @@ export default function ResultPage({ result, basicInfo, onRestart }: Props) {
                 {jdText}
               </div>
             </div>
+          ) : (
+            <MarketValidation
+              keywords={[basicInfo.jobTitle, basicInfo.location]}
+              location={basicInfo.location}
+              userBudget={basicInfo.salary}
+            />
           )}
         </motion.div>
       </div>
