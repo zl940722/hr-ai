@@ -4,6 +4,10 @@ export interface MarketJob {
   salary: string | null;
   source: string;
   link: string;
+  description?: string;
+  tags?: string[];
+  experience?: string;
+  education?: string;
 }
 
 export interface MarketAnalysis {

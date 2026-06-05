@@ -10,6 +10,7 @@ export interface ScrapedJob {
   source: string;
   link: string;
   tags: string[];
+  description?: string;
 }
 
 export interface ScraperConfig {

@@ -72,14 +72,47 @@ function generateMockData(keywords: string[], location: string) {
   const companies = ['海底捞', '蜜雪冰城', '锅圈食汇', '喜茶', '奈雪的茶', '瑞幸咖啡', '星巴克', '麦当劳', '肯德基', '必胜客', '元气森林', '茶百道'];
   const salaryPools = ['25-35K', '30-40K', '35-45K', '40-50K', '45-60K', '50-70K'];
   const sources = ['Boss直聘', '猎聘', '拉勾', 'LinkedIn'];
+  const expPools = ['1-3年', '3-5年', '5-10年', '不限'];
+  const tagPool = ['五险一金', '年终奖', '带薪年假', '弹性工作', '餐补', '交通补贴', '股权激励', '扁平管理'];
+  const keyword = keywords[0] || '岗位';
   const count = 15 + Math.floor(Math.random() * 10);
-  return Array.from({ length: count }, () => ({
-    title: `${location}${keywords[0] || '岗位'}`,
-    company: companies[Math.floor(Math.random() * companies.length)],
-    salary: salaryPools[Math.floor(Math.random() * salaryPools.length)],
-    source: sources[Math.floor(Math.random() * sources.length)],
-    link: '#', experience: null, education: null, tags: [],
-  }));
+
+  return Array.from({ length: count }, () => {
+    const company = companies[Math.floor(Math.random() * companies.length)];
+    const salary = salaryPools[Math.floor(Math.random() * salaryPools.length)];
+    const exp = expPools[Math.floor(Math.random() * expPools.length)];
+    const tags = Array.from({ length: 2 + Math.floor(Math.random() * 3) }, () =>
+      tagPool[Math.floor(Math.random() * tagPool.length)]
+    ).filter((v, idx, arr) => arr.indexOf(v) === idx);
+
+    return {
+      title: keyword,
+      company,
+      salary,
+      source: sources[Math.floor(Math.random() * sources.length)],
+      link: '#',
+      experience: exp,
+      education: '本科',
+      tags,
+      description: `【岗位职责】
+1. 全面负责${location}门店日常运营管理，包括人员排班、库存管理、成本控制
+2. 制定并执行门店销售计划，达成月度/季度营收目标
+3. 管理门店团队（8-15人），负责招聘、培训、绩效考核
+4. 维护门店食品安全标准和卫生规范
+5. 分析经营数据（客流、客单价、损耗率），持续优化运营效率
+
+【任职要求】
+1. ${exp}以上餐饮/零售行业管理经验，有连锁品牌经验优先
+2. 熟悉门店运营全流程，具备独立开店/拓店能力
+3. 优秀的团队管理和沟通协调能力
+4. 数据敏感，熟练使用Excel/POS系统
+5. 能适应轮班制工作，抗压能力强
+
+【薪资福利】
+${salary}/月 + 绩效奖金 + 门店利润分红
+入职即缴五险一金，带薪年假10天起`,
+    };
+  });
 }
 
 const PORT = process.env.PORT || 3271;

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { questions } from './logic/questions';
 import { generateResult } from './logic/resultEngine';
@@ -16,6 +16,20 @@ export default function App() {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [result, setResult] = useState<QuizResult | null>(null);
   const [basicInfo, setBasicInfo] = useState({ jobTitle: '', location: '', salary: '' });
+
+  // Debug: ?demo=1 skips to result page
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('demo')) {
+      const demoAnswers: Record<string, string> = {};
+      questions.forEach(q => { demoAnswers[q.id] = q.options[0].id; });
+      const info = { jobTitle: '香港店长', location: '香港', salary: '30-50K' };
+      setBasicInfo(info);
+      const r = generateResult(demoAnswers);
+      r.jd.jobTitle = info.jobTitle;
+      setResult(r);
+      setScreen('result');
+    }
+  }, []);
 
   const handleStart = useCallback(() => {
     setScreen('quiz');
