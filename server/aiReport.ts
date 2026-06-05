@@ -57,14 +57,14 @@ export async function generateAIReport(input: AIReportInput): Promise<string> {
         messages: [
           {
             role: 'system',
-            content: `你是一位资深的HR咨询顾问，擅长分析招聘需求与市场现实的匹配度。
-你的风格：专业但直白，敢于指出问题，给出可操作的建议。
-用数据说话，避免空泛的套话。`
+            content: `你是一位资深HR猎头顾问，专门帮企业"打脸"不切实际的招聘需求。
+风格：极其简洁、数据驱动、直言不讳。像跟朋友聊天一样说大实话。
+绝对不要用markdown标题、不要用emoji、不要分段。一段话搞定，控制在200字以内。`
           },
           { role: 'user', content: prompt },
         ],
         temperature: 0.7,
-        max_tokens: 2000,
+        max_tokens: 500,
       },
       {
         headers: {
@@ -87,82 +87,43 @@ export async function generateAIReport(input: AIReportInput): Promise<string> {
 }
 
 function buildPrompt(input: AIReportInput): string {
-  return `请根据以下信息，生成一份简洁的「招聘市场诊断报告」。
+  return `根据以下信息，用一段话（200字以内）告诉需求方这个岗位现不现实。
 
-## 岗位信息
-- 职位：${input.jobTitle}
-- 地点：${input.location}
-- 预算薪资：${input.salary}
-- 岗位画像：${input.personaTitle}
-- 核心关键词：${input.strengths.join('、')}
+岗位：${input.jobTitle}（${input.location}）
+画像：${input.personaTitle}，核心标签：${input.strengths.join('、')}
+必备条件：${input.jd.mustHaves.join('；')}
+预算薪资：${input.salary}
+市场在招：${input.marketData.totalJobs}个类似岗位
+市场薪资：${input.marketData.salaryMin}K-${input.marketData.salaryMax}K，中位数${input.marketData.salaryMedian}K
+竞品在招：${input.marketData.competitors.slice(0, 5).map(c => `${c.company}(${c.count}个)`).join('、') || '暂无明确竞品数据'}
 
-## 岗位定位
-- 使命：${input.jd.mission}
-- 核心职责：${input.jd.responsibilities.join('；')}
-- 必备条件：${input.jd.mustHaves.join('；')}
-- 加分项：${input.jd.niceToHaves.join('；')}
-- 文化匹配：${input.jd.cultureFit}
-
-## 市场数据
-- 市场上相似岗位数量：${input.marketData.totalJobs}个
-- 市场薪资范围：${input.marketData.salaryMin}K - ${input.marketData.salaryMax}K
-- 市场薪资中位数：${input.marketData.salaryMedian}K
-- 竞品公司：${input.marketData.competitors.slice(0, 5).map(c => `${c.company}(${c.count}个在招)`).join('、')}
-
-## 输出要求
-请用以下结构输出（控制在600字以内）：
-
-### 🎯 岗位定位评估
-（1-2句总结这个岗位的核心定位和难度）
-
-### 💰 薪资竞争力
-（对比预算与市场数据，明确指出差距或优势）
-
-### 👥 人才供给分析
-（供给量是否充足，竞争是否激烈）
-
-### ⚠️ 潜在风险
-（列出1-3个可能导致招不到人的风险点）
-
-### 💡 优化建议
-（给出2-3条具体的、可操作的建议，帮助提高招聘成功率）`;
+输出格式参考（严格模仿这个风格，不要加任何标题或分段）：
+根据你的选择，这个岗位需要[开拓型+0-1经验+香港本地化]的人才。市场扫描发现：类似岗位供给全港仅47个在招；薪资中位数42K，你的预算30-50K偏低；竞品在招：海底捞(3个)、蜜雪冰城(2个)。建议：薪资上调至40-55K，或放宽"必须有香港身份"要求。`;
 }
 
 // Local fallback when API is unavailable
 function generateLocalReport(input: AIReportInput): string {
-  const { salary, marketData, jobTitle, location } = input;
-  const budgetMatch = salary.match(/(\d+)[-~](\d+)/);
+  const budgetMatch = input.salary.match(/(\d+)[-~](\d+)/);
   const budgetMid = budgetMatch ? (parseInt(budgetMatch[1]) + parseInt(budgetMatch[2])) / 2 : 0;
-  const salaryGap = marketData.salaryMedian - budgetMid;
-  const salaryGapPct = marketData.salaryMedian > 0 ? Math.round(Math.abs(salaryGap) / marketData.salaryMedian * 100) : 0;
+  const { salaryMedian, totalJobs, competitors } = input.marketData;
+  
+  const salaryComment = budgetMid < salaryMedian 
+    ? `你的预算${input.salary}偏低，市场中位数${salaryMedian}K` 
+    : budgetMid > salaryMedian + 5
+    ? `你的预算${input.salary}有竞争力`
+    : `你的预算${input.salary}与市场基本持平`;
+  
+  const supplyComment = totalJobs < 20 
+    ? `类似岗位仅${totalJobs}个在招，供给紧张` 
+    : `市场有${totalJobs}个类似岗位在招`;
+  
+  const compComment = competitors.length > 0 
+    ? `竞品在招：${competitors.slice(0, 3).map(c => `${c.company}(${c.count}个)`).join('、')}`
+    : '';
+  
+  const advice = budgetMid < salaryMedian
+    ? `建议：薪资上调至${salaryMedian - 3}-${salaryMedian + 5}K，或放宽"${input.jd.niceToHaves[0] || '加分项'}"要求`
+    : `建议：突出岗位差异化优势，加速招聘流程抢人`;
 
-  let salaryVerdict = '';
-  if (salaryGap > 3) {
-    salaryVerdict = `⚠️ 你的预算中位数（${budgetMid}K）低于市场中位数（${marketData.salaryMedian}K）约${salaryGapPct}%，竞争力偏弱。`;
-  } else if (salaryGap < -3) {
-    salaryVerdict = `✅ 你的预算（${salary}）高于市场中位数（${marketData.salaryMedian}K），有吸引力。`;
-  } else {
-    salaryVerdict = `👍 你的预算（${salary}）与市场基本持平。`;
-  }
-
-  return `### 🎯 岗位定位评估
-${jobTitle}（${location}）是一个需要${input.strengths.slice(0, 3).join('、')}能力的岗位。根据市场数据，这类人才在${location}有一定供给，但竞争激烈。
-
-### 💰 薪资竞争力
-${salaryVerdict}
-市场薪资分布：${marketData.salaryMin}K - ${marketData.salaryMax}K，中位数${marketData.salaryMedian}K。
-
-### 👥 人才供给分析
-当前市场上有${marketData.totalJobs}个相似岗位在招。${marketData.competitors.length > 0 ? `竞品${marketData.competitors.slice(0, 3).map(c => c.company).join('、')}等也在抢人。` : ''}
-${marketData.totalJobs < 10 ? '供给偏少，建议放宽条件或扩大搜索范围。' : '供给相对充足，但优质候选人会被多家争抢。'}
-
-### ⚠️ 潜在风险
-1. 薪资竞争力不足可能导致候选人接受率偏低
-2. 多家竞品同时在招，招聘周期可能拉长
-3. 岗位核心要求（${input.jd.mustHaves.slice(0, 2).join('、')}）叠加后，符合条件的人才池会进一步缩小
-
-### 💡 优化建议
-1. ${salaryGap > 0 ? `建议将薪资预算上调至${marketData.salaryMedian - 2}-${marketData.salaryMedian + 5}K区间` : '薪资有竞争力，可在福利和成长空间上做差异化包装'}
-2. 突出岗位独特卖点：如成长路径、团队文化、业务前景
-3. 考虑适当放宽非核心要求（如${input.jd.niceToHaves[0] || '加分项'}），扩大候选人池`;
+  return `根据你的选择，这个岗位需要[${input.strengths.slice(0, 3).join('+')}]的人才。市场扫描发现：${supplyComment}；${salaryComment}；${compComment ? compComment + '。' : ''}${advice}。`;
 }

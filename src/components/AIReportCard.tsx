@@ -84,24 +84,14 @@ export default function AIReportCard({ result, basicInfo, marketData }: Props) {
       {/* AI badge */}
       <div className="flex items-center gap-2 mb-2">
         <Sparkles size={16} className="text-primary-500" />
-        <span className="text-sm font-medium text-slate-700">AI诊断报告</span>
+        <span className="text-sm font-medium text-slate-700">市场现实检验</span>
       </div>
 
       {/* Report content */}
       <div className="bg-gradient-to-br from-primary-50 to-indigo-50 rounded-xl p-5 border border-primary-100">
-        <div className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
-          {report.split('\n').map((line, i) => {
-            if (line.startsWith('### ')) {
-              return (
-                <h3 key={i} className="text-base font-semibold text-slate-800 mt-4 mb-2 first:mt-0">
-                  {line.replace('### ', '')}
-                </h3>
-              );
-            }
-            if (line.trim() === '') return <div key={i} className="h-2" />;
-            return <p key={i} className="mb-1">{line}</p>;
-          })}
-        </div>
+        <p className="text-sm text-slate-700 leading-relaxed">
+          {report}
+        </p>
       </div>
 
       {/* Regenerate */}

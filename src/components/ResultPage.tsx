@@ -106,7 +106,7 @@ export default function ResultPage({ result, basicInfo, onRestart }: Props) {
             { key: 'persona', label: '岗位画像' },
             { key: 'jd', label: '生成JD' },
             { key: 'market', label: '🔍 市场验证' },
-            { key: 'ai', label: '✨ AI诊断' },
+            { key: 'ai', label: '✨ 现实检验' },
           ].map(tab => (
             <button
               key={tab.key}
