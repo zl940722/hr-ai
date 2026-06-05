@@ -1,185 +1,121 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
-import { ChatMessage, JDDraft, ClarifyStage, STAGE_ORDER } from './types';
-import { EMPTY_DRAFT, getStageQuestions, parseListInput, generateJD } from './logic/jdEngine';
-import ChatPanel from './components/ChatPanel';
-import JDOutput from './components/JDOutput';
-import ProgressBar from './components/ProgressBar';
+import { useState, useCallback } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { questions } from './logic/questions';
+import { generateResult } from './logic/resultEngine';
+import { QuizResult } from './types';
+import Landing from './components/Landing';
+import QuestionCard from './components/QuestionCard';
+import ResultPage from './components/ResultPage';
+import BasicInfoForm from './components/BasicInfoForm';
 
-let msgId = 0;
-const nextId = () => `msg-${++msgId}`;
-
-const LIST_FIELDS: (keyof JDDraft)[] = ['responsibilities', 'mustHaves', 'niceToHaves'];
+type Screen = 'landing' | 'quiz' | 'basicInfo' | 'result';
 
 export default function App() {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [draft, setDraft] = useState<JDDraft>({ ...EMPTY_DRAFT });
-  const [stage, setStage] = useState<ClarifyStage>('welcome');
-  const [questionIndex, setQuestionIndex] = useState(0);
-  const [generatedJD, setGeneratedJD] = useState('');
-  const [showOutput, setShowOutput] = useState(false);
-  const [isFollowUp, setIsFollowUp] = useState(false);
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
+  const [screen, setScreen] = useState<Screen>('landing');
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [result, setResult] = useState<QuizResult | null>(null);
+  const [basicInfo, setBasicInfo] = useState({ jobTitle: '', location: '', salary: '' });
 
-  const addMsg = useCallback((role: 'ai' | 'user' | 'system', content: string, options?: ChatMessage['options']) => {
-    setMessages(prev => [...prev, {
-      id: nextId(), role, content, timestamp: Date.now(), options,
-    }]);
+  const handleStart = useCallback(() => {
+    setScreen('quiz');
+    setCurrentIndex(0);
+    setAnswers({});
   }, []);
 
-  // Welcome - only show once
-  const welcomeSent = useRef(false);
-  useEffect(() => {
-    if (welcomeSent.current) return;
-    welcomeSent.current = true;
-    addMsg('ai',
-      '👋 你好！我是JD澄清助手。\n\n很多招聘需求一开始都比较模糊，我会通过几个问题帮你把职位描述梳理清楚，最终生成一份结构化的JD。\n\n整个过程大约3-5分钟，准备好了吗？',
-      [{ label: '开始梳理', value: 'start' }]
-    );
-  }, [addMsg]);
+  const handleSelect = useCallback((questionId: string, optionId: string) => {
+    const newAnswers = { ...answers, [questionId]: optionId };
+    setAnswers(newAnswers);
 
-  const askQuestion = useCallback((stg: ClarifyStage, qi: number) => {
-    const qs = getStageQuestions(stg);
-    if (qi < qs.length) {
-      addMsg('ai', qs[qi].question, qs[qi].options);
-    }
-  }, [addMsg]);
-
-  const goNextStage = useCallback((currentStage: ClarifyStage, currentDraft: JDDraft) => {
-    const idx = STAGE_ORDER.indexOf(currentStage);
-    const nextStage = STAGE_ORDER[idx + 1];
-    if (!nextStage) return;
-
-    if (nextStage === 'review') {
-      setStage('review');
-      setTimeout(() => {
-        addMsg('ai',
-          `好的，信息收集完毕！让我确认一下：\n\n` +
-          `📋 **${currentDraft.jobTitle || '（待填）'}**\n` +
-          `📍 ${currentDraft.location || '（待填）'} · ${currentDraft.employmentType || '（待填）'}\n` +
-          `🏢 ${currentDraft.department || '（待填）'} · ${currentDraft.industry || '（待填）'}\n` +
-          `👥 ${currentDraft.teamSize || '无管理'}\n` +
-          `💰 ${currentDraft.salaryRange || '（待填）'}\n\n` +
-          `确认无误就生成JD？还是有什么要补充的？`,
-          [
-            { label: '✅ 确认生成', value: 'confirm' },
-            { label: '✏️ 我要补充', value: 'add' },
-          ]
-        );
-      }, 500);
-    } else {
-      setStage(nextStage);
-      setQuestionIndex(0);
-      setTimeout(() => askQuestion(nextStage, 0), 500);
-    }
-  }, [addMsg, askQuestion]);
-
-  const updateDraftField = useCallback((field: keyof JDDraft, value: string): JDDraft => {
-    let newDraft: JDDraft;
-    if (LIST_FIELDS.includes(field)) {
-      const items = parseListInput(value);
-      newDraft = { ...draftRef.current, [field]: [...(draftRef.current[field] as string[]), ...items] };
-      setDraft(newDraft);
-    } else {
-      newDraft = { ...draftRef.current, [field]: value };
-      setDraft(newDraft);
-    }
-    draftRef.current = newDraft;
-    return newDraft;
-  }, []);
-
-  // Process the answer (both text input and option click go here)
-  const processAnswer = useCallback((displayText: string, value: string) => {
-    addMsg('user', displayText);
-
-    // Welcome → start
-    if (stage === 'welcome') {
-      setStage('basic');
-      setQuestionIndex(0);
-      setTimeout(() => askQuestion('basic', 0), 500);
-      return;
-    }
-
-    // Review stage
-    if (stage === 'review') {
-      const jd = generateJD(draftRef.current);
-      setGeneratedJD(jd);
-      setShowOutput(true);
-      addMsg('ai', '✅ JD已生成！你可以在右侧查看和编辑。如果需要修改，我们可以继续调整。');
-      setStage('output');
-      return;
-    }
-
-    if (stage === 'output') return;
-
-    // Get current question
-    const questions = getStageQuestions(stage);
-    const currentQ = questions[questionIndex];
-    if (!currentQ) return;
-
-    // Update draft
-    const newDraft = updateDraftField(currentQ.field, value);
-
-    // Check follow-up
-    if (!isFollowUp && currentQ.followUp) {
-      const fu = currentQ.followUp(value, newDraft);
-      if (fu) {
-        setIsFollowUp(true);
-        setTimeout(() => addMsg('ai', fu.question, fu.options), 500);
-        return;
+    // Auto advance after short delay
+    setTimeout(() => {
+      if (currentIndex < questions.length - 1) {
+        setCurrentIndex(prev => prev + 1);
+      } else {
+        // Quiz done → basic info
+        setScreen('basicInfo');
       }
-    }
-    setIsFollowUp(false);
+    }, 400);
+  }, [answers, currentIndex]);
 
-    // Next question or next stage
-    const nextQI = questionIndex + 1;
-    if (nextQI < questions.length) {
-      setQuestionIndex(nextQI);
-      setTimeout(() => askQuestion(stage, nextQI), 500);
+  const handleBack = useCallback(() => {
+    if (currentIndex > 0) {
+      setCurrentIndex(prev => prev - 1);
     } else {
-      goNextStage(stage, newDraft);
+      setScreen('landing');
     }
-  }, [stage, questionIndex, isFollowUp, addMsg, askQuestion, goNextStage, updateDraftField]);
+  }, [currentIndex]);
 
-  // Text input: display text = value
-  const handleSend = useCallback((input: string) => {
-    processAnswer(input, input);
-  }, [processAnswer]);
+  const handleBasicInfoSubmit = useCallback((info: typeof basicInfo) => {
+    setBasicInfo(info);
+    const r = generateResult(answers);
+    r.jd.jobTitle = info.jobTitle;
+    setResult(r);
+    setScreen('result');
+  }, [answers]);
 
-  // Option click: display label, process value
-  const handleOptionClick = useCallback((label: string, value: string) => {
-    processAnswer(label, value);
-  }, [processAnswer]);
+  const handleRestart = useCallback(() => {
+    setScreen('landing');
+    setCurrentIndex(0);
+    setAnswers({});
+    setResult(null);
+  }, []);
 
   return (
-    <div className="h-screen flex flex-col bg-slate-50">
-      <header className="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 bg-primary-600 rounded-lg flex items-center justify-center text-white font-bold text-sm">
-            JD
-          </div>
-          <h1 className="text-lg font-semibold text-slate-800">JD澄清AI</h1>
-          <span className="text-xs text-slate-400 hidden sm:inline">智能职位描述梳理</span>
-        </div>
-        <ProgressBar stage={stage} />
-      </header>
-
-      <div className="flex-1 flex overflow-hidden">
-        <div className={`${showOutput ? 'w-1/2' : 'w-full'} flex flex-col transition-all duration-300`}>
-          <ChatPanel
-            messages={messages}
-            onSend={handleSend}
-            onOptionClick={handleOptionClick}
-          />
-        </div>
-        {showOutput && (
-          <div className="w-1/2 border-l border-slate-200 flex flex-col bg-white">
-            <JDOutput jd={generatedJD} draft={draft} onRegenerate={() => {
-              setGeneratedJD(generateJD(draft));
-            }} />
-          </div>
+    <div className="min-h-screen bg-slate-50">
+      <AnimatePresence mode="wait">
+        {screen === 'landing' && (
+          <motion.div key="landing" exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>
+            <Landing onStart={handleStart} />
+          </motion.div>
         )}
-      </div>
+
+        {screen === 'quiz' && (
+          <motion.div
+            key={`q-${currentIndex}`}
+            initial={{ opacity: 0, x: 40 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -40 }}
+            transition={{ duration: 0.3 }}
+          >
+            <QuestionCard
+              question={questions[currentIndex]}
+              selectedId={answers[questions[currentIndex].id]}
+              onSelect={handleSelect}
+              onBack={handleBack}
+              current={currentIndex + 1}
+              total={questions.length}
+            />
+          </motion.div>
+        )}
+
+        {screen === 'basicInfo' && (
+          <motion.div
+            key="basicInfo"
+            initial={{ opacity: 0, x: 40 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -40 }}
+            transition={{ duration: 0.3 }}
+          >
+            <BasicInfoForm
+              initialValues={basicInfo}
+              onSubmit={handleBasicInfoSubmit}
+            />
+          </motion.div>
+        )}
+
+        {screen === 'result' && result && (
+          <motion.div
+            key="result"
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4 }}
+          >
+            <ResultPage result={result} basicInfo={basicInfo} onRestart={handleRestart} />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
