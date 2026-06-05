@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import { aggregateScrape } from './scrapers/aggregate';
 import { generateAIReport } from './aiReport';
+import { generateDynamicQuestions } from './questionGen';
 
 const app = express();
 app.use(cors());
@@ -58,6 +59,20 @@ app.post('/api/ai-report', async (req, res) => {
   try {
     const report = await generateAIReport(req.body);
     res.json({ success: true, report });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /api/generate-questions - AI动态生成矛盾探测题
+app.post('/api/generate-questions', async (req, res) => {
+  try {
+    const { answers, category, categoryLabel } = req.body;
+    if (!answers || !Array.isArray(answers)) {
+      return res.status(400).json({ success: false, error: 'answers array is required' });
+    }
+    const questions = await generateDynamicQuestions({ answers, category, categoryLabel });
+    res.json({ success: true, questions });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -121,5 +136,6 @@ app.listen(PORT, () => {
   console.log(`   http://localhost:${PORT}`);
   console.log(`   POST /api/market-search`);
   console.log(`   POST /api/ai-report`);
+  console.log(`   POST /api/generate-questions`);
   console.log(`   GET  /api/health\n`);
 });

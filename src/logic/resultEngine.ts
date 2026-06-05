@@ -1,5 +1,5 @@
-import { QuizResult, GeneratedJD } from '../types';
-import { questions } from './questions';
+import { QuizResult, GeneratedJD, Question } from '../types';
+import { allStaticQuestions } from './questions';
 
 // Map answer IDs to persona dimensions
 interface AnswerMap {
@@ -15,12 +15,15 @@ const PERSONA_ARCHETYPES: Record<string, { title: string; emoji: string }> = {
   'innovator': { title: '创新破局者', emoji: '💡' },
 };
 
-export function generateResult(answers: AnswerMap): QuizResult {
+export function generateResult(answers: AnswerMap, currentQuestions?: Question[]): QuizResult {
+  // Use provided questions or fall back to all static questions for lookup
+  const lookupQuestions = currentQuestions || allStaticQuestions;
+
   // Collect all tags from selected options
   const allTags: string[] = [];
   const selectedOptions: { questionId: string; optionId: string; tags: string[]; text: string }[] = [];
 
-  for (const q of questions) {
+  for (const q of lookupQuestions) {
     const selectedId = answers[q.id];
     if (selectedId) {
       const opt = q.options.find(o => o.id === selectedId);
@@ -41,7 +44,7 @@ export function generateResult(answers: AnswerMap): QuizResult {
   const persona = PERSONA_ARCHETYPES[archetype];
 
   // Generate JD sections
-  const jd = generateJDFromAnswers(answers, allTags, selectedOptions);
+  const jd = generateJDFromAnswers(answers, allTags, selectedOptions, lookupQuestions);
 
   // Count tag frequencies for summary
   const tagFreq: Record<string, number> = {};
@@ -51,7 +54,8 @@ export function generateResult(answers: AnswerMap): QuizResult {
     .slice(0, 6)
     .map(([tag]) => tag);
 
-  const personaSummary = `根据你对10个关键维度的选择，这个岗位最适合的是一位**${persona.title}**。\n\n核心关键词：${topTags.join(' · ')}`;
+  const totalQ = lookupQuestions.filter(q => answers[q.id]).length;
+  const personaSummary = `根据你对${totalQ}个关键维度的选择，这个岗位最适合的是一位**${persona.title}**。\n\n核心关键词：${topTags.join(' · ')}`;
 
   return {
     personaTitle: `${persona.emoji} ${persona.title}`,
@@ -67,35 +71,49 @@ function determineArchetype(answers: AnswerMap): string {
     strategist: 0, stabilizer: 0, innovator: 0,
   };
 
-  // q1_mission
+  // q1_mission (core)
   if (answers.q1_mission === 'q1_a') scores.pioneer += 2;
   if (answers.q1_mission === 'q1_b') scores.driver += 2;
   if (answers.q1_mission === 'q1_c') scores.builder += 2;
   if (answers.q1_mission === 'q1_d') scores.stabilizer += 2;
 
-  // q2_rhythm
+  // q2_rhythm (core)
   if (answers.q2_rhythm === 'q2_a') scores.driver += 1;
   if (answers.q2_rhythm === 'q2_c') scores.strategist += 1;
   if (answers.q2_rhythm === 'q2_d') scores.innovator += 1;
 
-  // q4_first3m
-  if (answers.q4_first3m === 'q4_b') scores.driver += 1;
-  if (answers.q4_first3m === 'q4_c') scores.builder += 1;
-  if (answers.q4_first3m === 'q4_a') scores.strategist += 1;
+  // q3_team (core)
+  if (answers.q3_team === 'q3_a') scores.pioneer += 1;
+  if (answers.q3_team === 'q3_c') scores.strategist += 1;
+  if (answers.q3_team === 'q3_d') scores.stabilizer += 1;
 
-  // q5_challenge
-  if (answers.q5_challenge === 'q5_a') scores.pioneer += 1;
-  if (answers.q5_challenge === 'q5_d') scores.innovator += 1;
-  if (answers.q5_challenge === 'q5_c') scores.driver += 1;
+  // Category questions signals
+  // Startup
+  if (answers.cat_risk === 'cat_risk_a') scores.pioneer += 1;
+  if (answers.cat_solo === 'cat_solo_a') scores.pioneer += 1;
+  if (answers.cat_speed === 'cat_speed_a') scores.driver += 1;
 
-  // q7_authority
-  if (answers.q7_authority === 'q7_a') scores.pioneer += 1;
-  if (answers.q7_authority === 'q7_c') scores.stabilizer += 1;
+  // Growth
+  if (answers.cat_target === 'cat_target_a') scores.driver += 1;
+  if (answers.cat_method === 'cat_method_a') scores.innovator += 1;
+  if (answers.cat_method === 'cat_method_d') scores.builder += 1;
 
-  // q9_persona
-  if (answers.q9_persona === 'q9_b') scores.innovator += 1;
-  if (answers.q9_persona === 'q9_d') scores.pioneer += 1;
-  if (answers.q9_persona === 'q9_a') scores.driver += 1;
+  // Management
+  if (answers.cat_style === 'cat_style_a') scores.driver += 1;
+  if (answers.cat_style === 'cat_style_b') scores.stabilizer += 1;
+  if (answers.cat_style === 'cat_style_d') scores.strategist += 1;
+  if (answers.cat_cross === 'cat_cross_a') scores.strategist += 1;
+
+  // Sales
+  if (answers.cat_deal === 'cat_deal_a') scores.stabilizer += 1;
+  if (answers.cat_hunt === 'cat_hunt_a') scores.pioneer += 1;
+  if (answers.cat_hunt === 'cat_hunt_b') scores.stabilizer += 1;
+
+  // AI dynamic questions signals
+  if (answers.ai_q7 === 'ai_q7_c') scores.driver += 1; // 不妥协
+  if (answers.ai_q8 === 'ai_q8_a') scores.pioneer += 1; // 接受潜力型
+  if (answers.ai_q8 === 'ai_q8_c') scores.innovator += 1; // 岗位拆分
+  if (answers.ai_q10 === 'ai_q10_b') scores.pioneer += 1; // 热情优先
 
   // Find highest
   const max = Object.entries(scores).sort((a, b) => b[1] - a[1])[0];
@@ -105,41 +123,55 @@ function determineArchetype(answers: AnswerMap): string {
 function generateJDFromAnswers(
   answers: AnswerMap,
   allTags: string[],
-  selectedOptions: { questionId: string; optionId: string; tags: string[]; text: string }[]
+  selectedOptions: { questionId: string; optionId: string; tags: string[]; text: string }[],
+  questions: Question[]
 ): GeneratedJD {
   const getOpt = (qId: string) => {
     const q = questions.find(q => q.id === qId);
-    if (!q) return null;
+    if (!q) {
+      // Also search allStaticQuestions as fallback
+      const fallback = allStaticQuestions.find(q => q.id === qId);
+      if (!fallback) return null;
+      return fallback.options.find(o => o.id === answers[qId]);
+    }
     return q.options.find(o => o.id === answers[qId]);
   };
 
   const mission = getOpt('q1_mission')?.text || '';
   const rhythm = getOpt('q2_rhythm')?.text || '';
   const team = getOpt('q3_team')?.text || '';
-  const first3m = getOpt('q4_first3m')?.text || '';
-  const challenge = getOpt('q5_challenge')?.text || '';
   const priority = getOpt('q6_priority')?.text || '';
   const authority = getOpt('q7_authority')?.text || '';
   const growth = getOpt('q8_growth')?.text || '';
   const persona = getOpt('q9_persona')?.text || '';
   const culture = getOpt('q10_culture')?.text || '';
 
+  // Category-specific context
+  const catFirst = selectedOptions.find(o => o.questionId.startsWith('cat_'));
+  const catContext = catFirst?.text || '';
+
+  // AI question insights
+  const aiInsights = selectedOptions
+    .filter(o => o.questionId.startsWith('ai_'))
+    .map(o => o.text);
+
   return {
-    jobTitle: '', // Filled by user later
+    jobTitle: '',
     mission: `${mission}。${rhythm}`,
     responsibilities: [
       mission,
       team ? `团队管理：${team}` : '',
-      challenge ? `应对挑战：${challenge}` : '',
+      catContext ? `核心要求：${catContext}` : '',
       authority ? `决策方式：${authority}` : '',
     ].filter(Boolean),
     mustHaves: [
-      priority,
-      ...(getOpt('q5_challenge')?.tags || []),
-    ],
+      priority || '具备核心业务能力',
+      ...aiInsights.slice(0, 2),
+    ].filter(Boolean),
     niceToHaves: [
       persona,
-    ],
+      ...aiInsights.slice(2),
+    ].filter(Boolean),
     cultureFit: culture || '',
     growthPath: growth || '',
   };
